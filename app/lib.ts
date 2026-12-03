@@ -1,0 +1,200 @@
+export type EventItem = {
+  id: string;
+  date: string;
+  place: string;
+  workers: string;
+  items: string;
+  boss: string;
+  memo: string;
+};
+
+export type Parsed = Omit<EventItem, "id">;
+export type Draft = Parsed & { id?: string };
+
+export const DOW = ["일", "월", "화", "수", "목", "금", "토"];
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+export function todayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export function parseDate(s: string) {
+  const [y, m, d] = s.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
+export function labelDate(s: string) {
+  const d = parseDate(s);
+  return `${d.getMonth() + 1}월 ${d.getDate()}일 (${DOW[d.getDay()]})`;
+}
+
+export function md(s: string) {
+  const d = parseDate(s);
+  return `${d.getMonth() + 1}월${d.getDate()}일`;
+}
+
+export function shortDate(s: string) {
+  const d = parseDate(s);
+  return `${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+export function emptyDraft(boss = ""): Draft {
+  return { date: todayStr(), place: "", workers: "", items: "", boss, memo: "" };
+}
+
+/** 성필이형 / 성필이형님 / 성필이 → 같은 사람으로 묶기 위한 키 */
+export function bossKey(b: string) {
+  const t = b.replace(/\s+/g, "");
+  return t.replace(/(사장님|사장|형님|형|님)$/, "") || t;
+}
+
+/** "기계3 쌍발기1 식대10" → { 기계: 3, 쌍발기: 1, 식대: 10 } */
+export function sumItems(list: string[]) {
+  const t: Record<string, number> = {};
+  for (const s of list) {
+    for (const m of s.matchAll(/([가-힣A-Za-z]+)(\d+)/g)) {
+      t[m[1]] = (t[m[1]] || 0) + Number(m[2]);
+    }
+  }
+  return t;
+}
+
+export function fmtTotals(t: Record<string, number>) {
+  const e = Object.entries(t);
+  return e.length ? e.map(([k, v]) => `${k} ${v}`).join(" · ") : "항목 없음";
+}
+
+export type Group = {
+  key: string;
+  label: string;
+  variants: string[];
+  events: EventItem[];
+  totals: Record<string, number>;
+};
+
+export const NONE_KEY = "__none";
+
+export function groupByBoss(events: EventItem[]): Group[] {
+  const map = new Map<string, EventItem[]>();
+  for (const e of events) {
+    const k = e.boss.trim() ? bossKey(e.boss.trim()) : NONE_KEY;
+    if (!map.has(k)) map.set(k, []);
+    map.get(k)!.push(e);
+  }
+  const groups: Group[] = [];
+  for (const [key, list] of map) {
+    const count = new Map<string, number>();
+    for (const e of list) {
+      const b = e.boss.trim();
+      if (b) count.set(b, (count.get(b) || 0) + 1);
+    }
+    const variants = Array.from(count.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([b]) => b);
+    const sorted = [...list].sort(
+      (a, b) => a.date.localeCompare(b.date) || a.place.localeCompare(b.place, "ko")
+    );
+    groups.push({
+      key,
+      label: key === NONE_KEY ? "사장님 미지정" : variants[0] || key,
+      variants,
+      events: sorted,
+      totals: sumItems(list.map((e) => e.items)),
+    });
+  }
+  return groups.sort((a, b) => b.events.length - a.events.length);
+}
+
+/** 카톡에 쓰던 형식 그대로: 11월27일 평택 조남경 경비3 김환곤형님꺼 */
+export function lineText(e: Parsed) {
+  const workers = e.workers.replace(/\s*,\s*/g, " ");
+  return [md(e.date), e.place, workers, e.items, e.boss ? `${e.boss}꺼` : ""]
+    .filter(Boolean)
+    .join(" ");
+}
+
+export function toCsv(rows: string[][]) {
+  const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+  // BOM: 엑셀에서 한글이 깨지지 않게
+  return "﻿" + rows.map((r) => r.map(esc).join(",")).join("\r\n");
+}
+
+const ITEM_START = /^(기계|식대|경비|쌍발기|마감|장비)/;
+const LETTERS_DIGITS = /^[가-힣A-Za-z]+\d+/;
+const TITLE_ONLY = /^(사장님|사장|형님|형|님)$/;
+
+export function parseLines(text: string, now = new Date()) {
+  const ok: Parsed[] = [];
+  const skipped: string[] = [];
+
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+
+    const m = line.match(/^(\d{1,2})\s*월\s*(\d{1,2})\s*일\s*(.*)$/);
+    if (!m) {
+      skipped.push(line);
+      continue;
+    }
+    const month = Number(m[1]);
+    const day = Number(m[2]);
+    if (month < 1 || month > 12 || day < 1 || day > 31) {
+      skipped.push(line);
+      continue;
+    }
+
+    // "경비3김환곤형님꺼" 처럼 붙어 있는 걸 띄우기
+    const rest = m[3].replace(/((?:기계|식대|경비)\d*)(?=[가-힣])/g, "$1 ");
+    const tokens = rest.split(/\s+/).filter(Boolean);
+    if (tokens.length === 0) {
+      skipped.push(line);
+      continue;
+    }
+
+    // 맨 뒤 "~꺼" = 누구 사장님 건지
+    let bossIdx = -1;
+    for (let i = tokens.length - 1; i >= 1; i--) {
+      if (/[꺼께]$/.test(tokens[i])) {
+        bossIdx = i;
+        break;
+      }
+    }
+    let boss = "";
+    let end = tokens.length;
+    if (bossIdx >= 0) {
+      boss = tokens[bossIdx].replace(/[꺼께]$/, "");
+      end = bossIdx;
+      // "김환곤 형님꺼" 처럼 호칭이 따로 떨어진 경우
+      if (TITLE_ONLY.test(boss) && end - 1 >= 1) {
+        boss = tokens[end - 1] + boss;
+        end -= 1;
+      }
+    }
+
+    const place = tokens[0];
+    const body = tokens.slice(1, end);
+    let itemStart = body.findIndex((t) => ITEM_START.test(t) || LETTERS_DIGITS.test(t));
+    if (itemStart < 0) itemStart = body.length;
+
+    const workers = body.slice(0, itemStart).join(", ");
+    const items = body.slice(itemStart).join(" ");
+
+    // 연도는 올해로. 지금보다 두 달 넘게 미래면 작년 기록으로 봄
+    let year = now.getFullYear();
+    const guess = new Date(year, month - 1, day);
+    if (guess.getTime() - now.getTime() > 60 * 86400000) year -= 1;
+
+    ok.push({
+      date: `${year}-${pad(month)}-${pad(day)}`,
+      place,
+      workers,
+      items,
+      boss,
+      memo: "",
+    });
+  }
+
+  return { ok, skipped };
+}
