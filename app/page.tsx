@@ -67,6 +67,17 @@ export default function Home() {
   const load = useCallback(async () => {
     try {
       const res = await fetch("/api/events", { cache: "no-store" });
+      if (res.status === 401) {
+        // 로그인이 풀렸으면 로그인 화면으로
+        window.location.href = "/login";
+        return;
+      }
+      if (!res.ok) {
+        // 저장소(Supabase) 연결 문제 등: 빈 목록으로 오해하지 않게 알려주기
+        const j = await res.json().catch(() => ({}));
+        showToast(j.error || "기록을 불러오지 못했어요");
+        return;
+      }
       setEvents(await res.json());
     } finally {
       setLoading(false);
@@ -232,6 +243,15 @@ export default function Home() {
           <h1>작업 일지</h1>
           <p>날짜 · 현장 · 작업자 · 항목 · 누구 사장님 꺼</p>
         </div>
+        <button
+          className="btn ghost small"
+          onClick={async () => {
+            await fetch("/api/logout", { method: "POST" });
+            window.location.href = "/login";
+          }}
+        >
+          잠그기
+        </button>
       </header>
 
       <nav className="tabs">
