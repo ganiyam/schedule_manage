@@ -7,14 +7,49 @@
 
 ```bash
 npm install
+cp .env.example .env.local   # 그리고 .env.local 안의 값을 채우기
 npm run dev      # 개발: http://localhost:3000
 # 또는
 npm run build && npm start
 ```
 
+## 비밀번호 (로그인)
+
+- 사이트에 들어가면 비밀번호 입력 화면이 먼저 떠요. 한 번 맞게 입력하면 그 기기에서 30일 동안 유지돼요.
+- 비밀번호는 코드에 쓰지 않고 `APP_PASSWORD` 환경변수에 넣어요.
+  - 내 컴퓨터: `.env.local` 파일
+  - Vercel: Settings → Environment Variables → `APP_PASSWORD` 추가 후 **Redeploy**
+- 비밀번호를 바꾸면 이미 로그인한 기기도 모두 다시 로그인해야 해요.
+- 화면 오른쪽 위 **잠그기** 버튼으로 로그아웃할 수 있어요.
+- `npm run dev`(개발 모드)에서 `APP_PASSWORD`가 없으면 비밀번호 없이 열려요.
+  배포 환경(`npm start`, Vercel)에서 `APP_PASSWORD`가 없으면 아무도 못 들어가게 막아요.
+- 같은 곳에서 8번 넘게 틀리면 10분 동안 잠시 막아요(서버가 새로 뜨면 초기화되는 간단한 방식).
+
+## 데이터 저장 (Supabase)
+
+기록은 Supabase(DB)에 저장돼요. Vercel은 파일 저장이 안 돼서 배포할 땐 이 설정이 꼭 필요해요.
+
+1. [supabase.com](https://supabase.com)에서 새 프로젝트를 만들어요. Region은 `Northeast Asia (Seoul)`을 추천해요.
+   무료 플랜은 프로젝트를 2개까지만 만들 수 있어서, 자리가 없으면 이미 쓰는 프로젝트에 표만 추가해도 돼요.
+   이 사이트가 쓰는 표 이름은 `work_events`라서 다른 서비스의 표와 겹치지 않아요.
+2. 대시보드 → **SQL Editor** → New query 에 `supabase/schema.sql` 내용을 통째로 붙여넣고 **Run** (한 번만).
+3. 값 두 개를 찾아요.
+   - `SUPABASE_URL`: 프로젝트 화면의 **Connect** 버튼 안의 Project URL
+   - `SUPABASE_SERVICE_ROLE_KEY`: **Settings → API Keys**의 **Secret key**(`sb_secret_...`).
+     예전 방식 프로젝트라면 `service_role` 키도 돼요.
+4. 이 두 값을 `.env.local`(내 컴퓨터)과 Vercel의 Environment Variables에 넣고 **Redeploy**.
+
+주의
+- 이 키는 모든 데이터를 읽고 쓸 수 있는 비밀 키예요. 앞에 `NEXT_PUBLIC_`을 붙이지 말고 GitHub에도 올리지 마세요.
+- 표에는 RLS(행 보안)를 켜뒀기 때문에 공개 키로는 데이터에 접근할 수 없고, 이 사이트의 서버만 접근해요.
+- 같은 날짜·현장·작업자·항목·사장님이 모두 같은 줄은 중복으로 보고 한 번만 저장해요.
+- `SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY`가 없으면 `data/events.json` 파일에 저장해요.
+  내 컴퓨터에서 가볍게 써볼 때만 쓰세요(Vercel에서는 저장이 안 돼요).
+
 ## 화면
 
 - **목록**: 날짜별로 보기, 현장/이름 검색, 날짜 선택, 사장님별 필터, 추가/수정/삭제, 카톡용 복사
+- **달력**: 날짜별 건수를 달력으로 보고, 날짜를 눌러 그날 기록 확인/추가
 - **사장님별 보고**: 기간을 정하면 사장님마다 건수와 기계/식대/경비 합계를 보여주고,
   보고 내용 복사 / 엑셀(CSV) 내려받기
 - **카톡 붙여넣기**: 카톡 내용을 붙여넣으면 줄마다 날짜·현장·작업자·항목·사장님으로 나눠서 미리보기 후 등록
@@ -31,12 +66,3 @@ npm run build && npm start
 5. 맨 뒤 `○○꺼` = 누구 사장님 건지
 
 `성필이형`, `성필이형님`처럼 호칭만 다른 건 같은 사장님으로 합쳐서 집계합니다.
-
-## 데이터 저장
-
-`data/events.json` 파일에 저장됩니다. 직접 서버(내 PC, VPS 등)에서 돌릴 때 그대로 동작합니다.
-Vercel 같은 서버리스 호스팅은 파일 저장이 안 되므로, 거기에 올릴 땐 DB(Vercel KV, Supabase 등)로
-`app/api/events/route.ts`의 `readAll` / `writeAll`만 바꿔주면 됩니다.
-# schedule_manage
-# schedule_manage
-# schedule_manage
