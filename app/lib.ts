@@ -125,6 +125,123 @@ export function groupByBoss(events: EventItem[]): Group[] {
   return groups.sort((a, b) => b.events.length - a.events.length);
 }
 
+export type WorkerGroup = {
+  key: string;
+  name: string;
+  groupedByCaller: boolean;
+  memberCount: number;
+  visits: { date: string; place: string; people: string[] }[];
+};
+
+type WorkerAssignment = { name: string; caller?: string };
+const CALLER_GROUP_SUFFIX = /^(.+?)\(([가-힣A-Za-z]+?)(\d+)(?:명)?\)$/;
+
+function splitWorkerAssignments(workers: string): WorkerAssignment[] {
+  const tokens = workers.split(/[,\s，、]+/).filter(Boolean);
+  const assignments: (WorkerAssignment | undefined)[] = new Array(tokens.length);
+
+  for (let index = tokens.length - 1; index >= 0; index--) {
+    const match = tokens[index].match(CALLER_GROUP_SUFFIX);
+    if (!match) continue;
+
+    const [, person, caller, countText] = match;
+    const count = Number(countText);
+    const start = index - count + 1;
+    if (
+      !person ||
+      !caller ||
+      !Number.isSafeInteger(count) ||
+      count < 1 ||
+      start < 0 ||
+      assignments.slice(start, index + 1).some(Boolean)
+    ) {
+      assignments[index] = { name: person || tokens[index] };
+      continue;
+    }
+
+    for (let current = start; current <= index; current++) {
+      assignments[current] = {
+        name: current === index ? person : tokens[current],
+        caller,
+      };
+    }
+  }
+
+  return tokens.flatMap((token, index) => {
+    const assignment = assignments[index];
+    if (assignment) return /^\d+명?$/.test(assignment.name) ? [] : [assignment];
+    const name = token.match(CALLER_GROUP_SUFFIX)?.[1] ?? token;
+    return /^\d+명?$/.test(name) ? [] : [{ name }];
+  });
+}
+
+export function groupByWorker(events: EventItem[]): WorkerGroup[] {
+  const map = new Map<
+    string,
+    {
+      name: string;
+      groupedByCaller: boolean;
+      visits: Map<string, { date: string; place: string; people: Set<string> }>;
+    }
+  >();
+
+  for (const event of events) {
+    for (const assignment of splitWorkerAssignments(event.workers)) {
+      const groupedByCaller = Boolean(assignment.caller);
+      const name = assignment.caller || assignment.name;
+      const key = `${groupedByCaller ? "caller" : "person"}:${name}`;
+      if (!map.has(key)) {
+        map.set(key, { name, groupedByCaller, visits: new Map() });
+      }
+      const group = map.get(key)!;
+      const visitKey = `${event.date}\0${event.place}`;
+      if (!group.visits.has(visitKey)) {
+        group.visits.set(visitKey, {
+          date: event.date,
+          place: event.place,
+          people: new Set(),
+        });
+      }
+      const visit = group.visits.get(visitKey)!;
+      visit.people.add(assignment.name);
+    }
+  }
+
+  return Array.from(map, ([key, group]) => {
+    const visits = Array.from(group.visits.values())
+      .map((visit) => ({ ...visit, people: Array.from(visit.people) }))
+      .sort(
+        (a, b) =>
+          a.date.localeCompare(b.date) || a.place.localeCompare(b.place, "ko")
+      );
+    return {
+      key,
+      name: group.name,
+      groupedByCaller: group.groupedByCaller,
+      memberCount: new Set(visits.flatMap((visit) => visit.people)).size,
+      visits,
+    };
+  }).sort(
+    (a, b) =>
+      a.name.localeCompare(b.name, "ko") ||
+      Number(b.groupedByCaller) - Number(a.groupedByCaller)
+  );
+}
+
+export function workerReportText(group: WorkerGroup) {
+  const lines = group.visits.map((visit) => {
+    const place = visit.place || "현장 미입력";
+    const people = group.groupedByCaller
+      ? `: ${visit.people.join(", ")}`
+      : "";
+    return `${md(visit.date)} ${place}${people}`;
+  });
+  const heading = group.groupedByCaller
+    ? `${group.name}님, 호출하신 작업자 ${group.memberCount}명의 현장 확인 부탁드립니다.`
+    : `${group.name}님, 아래 작업 장소 확인 부탁드립니다.`;
+  return [heading, "", ...lines].join("\n");
+}
+
 /** 카톡에 쓰던 형식 그대로: 11월27일 평택 조남경 경비3 김환곤형님꺼 */
 export function lineText(e: Parsed) {
   const workers = e.workers.replace(/\s*,\s*/g, " ");

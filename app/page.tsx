@@ -15,15 +15,17 @@ import {
   fmtAmountManwon,
   fmtTotals,
   groupByBoss,
+  groupByWorker,
   labelDate,
   lineText,
   parseLines,
   shortDate,
   toCsv,
   todayStr,
+  workerReportText,
 } from "./lib";
 
-type Tab = "list" | "calendar" | "report" | "import";
+type Tab = "list" | "calendar" | "report" | "people" | "import";
 type ToastAction = { label: string; run: () => void | Promise<void> };
 
 function calendarDate(date: Date) {
@@ -183,6 +185,16 @@ export default function Home() {
     [events, from, to]
   );
   const reportGroups = useMemo(() => groupByBoss(reportEvents), [reportEvents]);
+  const workerGroups = useMemo(() => groupByWorker(reportEvents), [reportEvents]);
+  const workerCount = useMemo(
+    () =>
+      new Set(
+        workerGroups.flatMap((group) =>
+          group.visits.flatMap((visit) => visit.people)
+        )
+      ).size,
+    [workerGroups]
+  );
 
   async function save() {
     if (!draft || saving) return;
@@ -285,6 +297,16 @@ export default function Home() {
     );
     await copyText(asc.map(lineText).join("\n"));
     showToast("복사했어요! 카톡에 붙여넣기 하세요");
+  }
+
+  async function copyWorkerMessages(groups: typeof workerGroups) {
+    if (groups.length === 0) return showToast("복사할 개인별 기록이 없어요");
+    await copyText(groups.map(workerReportText).join("\n\n"));
+    showToast(
+      groups.length === 1
+        ? `${groups[0].name} 확인 문자를 복사했어요`
+        : "개인별 확인 문자를 복사했어요"
+    );
   }
 
   function groupText(g: (typeof reportGroups)[number]) {
@@ -399,6 +421,9 @@ export default function Home() {
         </button>
         <button className={`tab ${tab === "report" ? "on" : ""}`} onClick={() => setTab("report")}>
           사장님별 보고
+        </button>
+        <button className={`tab ${tab === "people" ? "on" : ""}`} onClick={() => setTab("people")}>
+          개인별 확인
         </button>
         <button className={`tab ${tab === "import" ? "on" : ""}`} onClick={() => setTab("import")}>
           카톡 붙여넣기
@@ -771,6 +796,81 @@ export default function Home() {
                       ))}
                     </div>
                   )}
+                </div>
+              ))}
+            </>
+          )}
+        </>
+      )}
+
+      {tab === "people" && (
+        <>
+          <div className="period">
+            <div>
+              <label>시작일</label>
+              <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+            </div>
+            <div>
+              <label>종료일</label>
+              <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+            </div>
+          </div>
+
+          <p className="hint">
+            작업자 이름으로 기록을 분류해 날짜와 현장을 확인 문자로 복사합니다.
+            인원수만 입력된 기록(예: 2명)은 개인 목록에서 제외됩니다.
+            <br />
+            작업자 마지막 이름에 <b>(김환곤3)</b>처럼 적으면 앞의 3명을 <b>김환곤 3명</b>으로 표시합니다.
+            <br />
+            예: <b>이성진, 강세호, 박재홍(김환곤3)</b>
+          </p>
+          <p className="summary">
+            {from} ~ {to} · 개인 {workerCount}명 · 분류 {workerGroups.length}개
+          </p>
+
+          {workerGroups.length === 0 ? (
+            <div className="empty">
+              이 기간에 분류할 작업자가 없어요.
+              <br />
+              기록의 작업자 칸에 사람 이름을 입력해 주세요.
+            </div>
+          ) : (
+            <>
+              <button
+                className="btn"
+                style={{ marginBottom: 12 }}
+                onClick={() => void copyWorkerMessages(workerGroups)}
+              >
+                전체 확인 문자 복사
+              </button>
+              {workerGroups.map((group) => (
+                <div className="card" key={group.key}>
+                  <div className="row">
+                    <div>
+                      <h3>
+                        {group.name}
+                        {group.groupedByCaller && ` ${group.memberCount}명`}
+                      </h3>
+                      <div className="meta">
+                        {group.visits.length}곳 방문 기록
+                      </div>
+                    </div>
+                    <button
+                      className="btn ghost small"
+                      onClick={() => void copyWorkerMessages([group])}
+                    >
+                      문자 복사
+                    </button>
+                  </div>
+                  <div className="lines">
+                    {group.visits.map((visit) => (
+                      <div key={`${visit.date}-${visit.place}`}>
+                        <b>{shortDate(visit.date)}</b>{" "}
+                        {visit.place || "현장 미입력"}
+                        {group.groupedByCaller && `: ${visit.people.join(", ")}`}
+                      </div>
+                    ))}
+                  </div>
                 </div>
               ))}
             </>
