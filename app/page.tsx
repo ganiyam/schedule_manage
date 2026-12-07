@@ -291,11 +291,14 @@ export default function Home() {
     return amountReportText(g);
   }
 
-  function downloadCsv() {
+  function downloadCsv(
+    groups: typeof reportGroups = reportGroups,
+    bossName?: string
+  ) {
     const rows: string[][] = [
       ["사장님", "날짜", "현장", "작업자", "항목", "금액(만원)", "메모"],
     ];
-    for (const g of reportGroups) {
+    for (const g of groups) {
       for (const e of g.events) {
         rows.push([
           e.boss || "미지정",
@@ -312,7 +315,8 @@ export default function Home() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `사장님별보고_${from}_${to}.csv`;
+    const safeBossName = bossName?.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").trim();
+    a.download = `사장님별보고${safeBossName ? `_${safeBossName}` : ""}_${from}_${to}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -713,7 +717,7 @@ export default function Home() {
             <div className="empty">이 기간에 기록이 없어요.</div>
           ) : (
             <>
-              <button className="btn ghost small" style={{ marginBottom: 12 }} onClick={downloadCsv}>
+              <button className="btn ghost small" style={{ marginBottom: 12 }} onClick={() => downloadCsv()}>
                 엑셀(CSV)로 내려받기
               </button>
 
@@ -741,6 +745,12 @@ export default function Home() {
                       }}
                     >
                       보고 내용 복사
+                    </button>
+                    <button
+                      className="btn ghost small"
+                      onClick={() => downloadCsv([g], g.label)}
+                    >
+                      개별 엑셀(CSV)
                     </button>
                     <button
                       className="btn ghost small"
