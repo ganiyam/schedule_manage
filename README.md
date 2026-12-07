@@ -37,12 +37,13 @@ npm run build && npm start
 1. [supabase.com](https://supabase.com)에서 새 프로젝트를 만들어요. Region은 `Northeast Asia (Seoul)`을 추천해요.
    무료 플랜은 프로젝트를 2개까지만 만들 수 있어서, 자리가 없으면 이미 쓰는 프로젝트에 표만 추가해도 돼요.
    이 사이트가 쓰는 표 이름은 `work_events`라서 다른 서비스의 표와 겹치지 않아요.
-2. 대시보드 → **SQL Editor** → New query 에 `supabase/schema.sql` 내용을 통째로 붙여넣고 **Run** (한 번만).
-3. 값 두 개를 찾아요.
+2. 대시보드 → **SQL Editor**에서 `supabase/schema.sql`을 실행해 `work_events` 표를 만들어요.
+3. 같은 곳에서 `supabase/auth_sessions.sql`도 실행해 서버 세션 표를 만들어요.
+4. 값 두 개를 찾아요.
    - `SUPABASE_URL`: 프로젝트 화면의 **Connect** 버튼 안의 Project URL
    - `SUPABASE_SERVICE_ROLE_KEY`: **Settings → API Keys**의 **Secret key**(`sb_secret_...`).
      예전 방식 프로젝트라면 `service_role` 키도 돼요.
-4. 이 두 값을 `.env.local`(내 컴퓨터)과 Vercel의 Environment Variables에 넣고 **Redeploy**.
+5. 이 두 값을 `.env.local`(내 컴퓨터)과 Vercel의 Environment Variables에 넣고 **Redeploy**.
 
 주의
 - 이 키는 모든 데이터를 읽고 쓸 수 있는 비밀 키예요. 앞에 `NEXT_PUBLIC_`을 붙이지 말고 GitHub에도 올리지 마세요.

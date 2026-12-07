@@ -30,7 +30,10 @@ function fail(e: unknown) {
   }
   console.error(e);
   return NextResponse.json(
-    { error: "저장소에 연결하지 못했어요. Supabase 설정(환경변수)을 확인해주세요" },
+    {
+      error:
+        "저장소에 연결하지 못했어요. Supabase 환경변수와 work_events 표를 확인해주세요.",
+    },
     { status: 500 }
   );
 }
