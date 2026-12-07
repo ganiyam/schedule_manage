@@ -76,6 +76,7 @@
   border: 1px solid var(--line);
 }
 .tag.boss { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 700; }
+.tag.money { color: var(--accent); font-weight: 700; }
 .tag.warn { color: var(--danger); border-color: var(--danger); }
 
 .card {
@@ -88,6 +89,7 @@
 .card h3 { margin: 0; font-size: 17px; }
 .card .meta { color: var(--sub); font-size: 13px; margin-top: 3px; }
 .card .totals { margin-top: 8px; font-weight: 700; font-size: 14px; }
+.card .money-total { margin-top: 4px; font-weight: 700; color: var(--accent); }
 .card .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
 .card .btns { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
 .lines { margin: 12px 0 0; padding: 10px 0 0; border-top: 1px dashed var(--line); }
@@ -123,13 +125,15 @@
 .calendar-arrow {
   width: 34px;
   height: 34px;
+  display: grid;
+  place-items: center;
+  padding: 0;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--bg);
-  font-size: 23px;
-  line-height: 1;
   cursor: pointer;
 }
+.calendar-arrow svg { width: 18px; height: 18px; }
 .calendar-today { white-space: nowrap; }
 .calendar-weekdays, .calendar-grid {
   display: grid;

@@ -11,6 +11,7 @@ export type EventItem = {
   place: string; // 현장
   workers: string; // 작업자 (쉼표로 구분)
   items: string; // 항목 (예: 기계1 식대6 경비3)
+  amountManwon: number; // 금액 (만원 단위)
   boss: string; // 누구 사장님/형님 꺼
   memo: string;
 };
@@ -38,7 +39,15 @@ async function readAll(): Promise<EventItem[]> {
   try {
     const raw = await fs.readFile(FILE, "utf-8");
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed)
+      ? parsed.map((event) => ({
+          ...event,
+          amountManwon:
+            Number.isSafeInteger(event.amountManwon) && event.amountManwon >= 0
+              ? event.amountManwon
+              : 0,
+        }))
+      : [];
   } catch {
     return [];
   }
@@ -97,8 +106,22 @@ const fileStore: Store = {
 
 // 같은 Supabase 프로젝트의 다른 표(예: todolist)와 이름이 겹치지 않게 work_events 로 씀
 const TABLE = "work_events";
-const COLUMNS = "id,date,place,workers,items,boss,memo";
+const COLUMNS = "id,date,place,workers,items,amount_manwon,boss,memo";
 const PAGE = 1000; // Supabase는 한 번에 최대 1000줄까지만 주기 때문에 나눠서 가져옴
+
+type SupabaseEvent = Omit<EventItem, "amountManwon"> & {
+  amount_manwon: number;
+};
+
+function fromSupabase(event: SupabaseEvent): EventItem {
+  const { amount_manwon, ...rest } = event;
+  return { ...rest, amountManwon: amount_manwon };
+}
+
+function toSupabase(event: NewEvent) {
+  const { amountManwon, ...rest } = event;
+  return { ...rest, amount_manwon: amountManwon };
+}
 
 function supabaseStore(baseUrl: string, key: string): Store {
   const root = `${baseUrl.replace(/\/+$/, "")}/rest/v1`;
@@ -133,8 +156,8 @@ function supabaseStore(baseUrl: string, key: string): Store {
         const res = await call(
           `${TABLE}?select=${COLUMNS}&order=date.desc,created_at.desc,id.asc&limit=${PAGE}&offset=${offset}`
         );
-        const rows = (await res.json()) as EventItem[];
-        out.push(...rows);
+        const rows = (await res.json()) as SupabaseEvent[];
+        out.push(...rows.map(fromSupabase));
         if (rows.length < PAGE) break;
       }
       return out;
@@ -145,7 +168,7 @@ function supabaseStore(baseUrl: string, key: string): Store {
       for (let i = 0; i < items.length; i += 500) {
         const res = await call(`${TABLE}?on_conflict=date,place,workers,items,boss&select=id`, {
           method: "POST",
-          body: items.slice(i, i + 500),
+          body: items.slice(i, i + 500).map(toSupabase),
           // 이미 있는 줄은 건너뛰고, 새로 들어간 줄만 돌려받음
           prefer: "resolution=ignore-duplicates,return=representation",
         });
@@ -157,20 +180,20 @@ function supabaseStore(baseUrl: string, key: string): Store {
     async insertOne(item) {
       const res = await call(`${TABLE}?select=${COLUMNS}`, {
         method: "POST",
-        body: item,
+        body: toSupabase(item),
         prefer: "return=representation",
       });
-      return ((await res.json()) as EventItem[])[0];
+      return fromSupabase(((await res.json()) as SupabaseEvent[])[0]);
     },
 
     async update(id, item) {
       const res = await call(`${TABLE}?id=eq.${encodeURIComponent(id)}&select=${COLUMNS}`, {
         method: "PATCH",
-        body: item,
+        body: toSupabase(item),
         prefer: "return=representation",
       });
-      const rows = (await res.json()) as EventItem[];
-      return rows[0] ?? null;
+      const rows = (await res.json()) as SupabaseEvent[];
+      return rows[0] ? fromSupabase(rows[0]) : null;
     },
 
     async remove(id) {

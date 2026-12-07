@@ -15,11 +15,23 @@ function clean(body: unknown): NewEvent | null {
   const place = str(b.place, 60);
   const workers = str(b.workers, 200);
   const items = str(b.items, 120);
+  const rawAmount = b.amountManwon;
+  const amountManwon =
+    rawAmount === undefined || rawAmount === null || rawAmount === ""
+      ? 0
+      : Number(rawAmount);
   const boss = str(b.boss, 40);
   const memo = str(b.memo, 200);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  if (
+    !Number.isSafeInteger(amountManwon) ||
+    amountManwon < 0 ||
+    amountManwon > 2147483647
+  ) {
+    return null;
+  }
   if (!place && !workers && !boss) return null;
-  return { date, place, workers, items, boss, memo };
+  return { date, place, workers, items, amountManwon, boss, memo };
 }
 
 const keyOf = (e: NewEvent) => [e.date, e.place, e.workers, e.items, e.boss].join("|");
@@ -72,7 +84,7 @@ export async function POST(req: Request) {
   const data = clean(body);
   if (!data) {
     return NextResponse.json(
-      { error: "날짜와, 현장/작업자/사장님 중 하나는 적어주세요" },
+      { error: "날짜·금액을 확인하고, 현장/작업자/사장님 중 하나는 적어주세요" },
       { status: 400 }
     );
   }

@@ -4,6 +4,7 @@ export type EventItem = {
   place: string;
   workers: string;
   items: string;
+  amountManwon: number;
   boss: string;
   memo: string;
 };
@@ -41,7 +42,15 @@ export function shortDate(s: string) {
 }
 
 export function emptyDraft(boss = ""): Draft {
-  return { date: todayStr(), place: "", workers: "", items: "", boss, memo: "" };
+  return {
+    date: todayStr(),
+    place: "",
+    workers: "",
+    items: "",
+    amountManwon: 0,
+    boss,
+    memo: "",
+  };
 }
 
 /** 성필이형 / 성필이형님 / 성필이 → 같은 사람으로 묶기 위한 키 */
@@ -66,12 +75,17 @@ export function fmtTotals(t: Record<string, number>) {
   return e.length ? e.map(([k, v]) => `${k} ${v}`).join(" · ") : "항목 없음";
 }
 
+export function fmtAmountManwon(amount: number) {
+  return new Intl.NumberFormat("ko-KR").format(amount);
+}
+
 export type Group = {
   key: string;
   label: string;
   variants: string[];
   events: EventItem[];
   totals: Record<string, number>;
+  amountTotalManwon: number;
 };
 
 export const NONE_KEY = "__none";
@@ -102,6 +116,10 @@ export function groupByBoss(events: EventItem[]): Group[] {
       variants,
       events: sorted,
       totals: sumItems(list.map((e) => e.items)),
+      amountTotalManwon: list.reduce(
+        (total, event) => total + (event.amountManwon || 0),
+        0
+      ),
     });
   }
   return groups.sort((a, b) => b.events.length - a.events.length);
@@ -110,9 +128,38 @@ export function groupByBoss(events: EventItem[]): Group[] {
 /** 카톡에 쓰던 형식 그대로: 11월27일 평택 조남경 경비3 김환곤형님꺼 */
 export function lineText(e: Parsed) {
   const workers = e.workers.replace(/\s*,\s*/g, " ");
-  return [md(e.date), e.place, workers, e.items, e.boss ? `${e.boss}꺼` : ""]
+  return [
+    md(e.date),
+    e.place,
+    workers,
+    e.items,
+    e.amountManwon ? String(e.amountManwon) : "",
+    e.boss ? `${e.boss}꺼` : "",
+  ]
     .filter(Boolean)
     .join(" ");
+}
+
+export function amountReportText(group: Group) {
+  const lines = group.events.map((event) => {
+    const workers = event.workers.replace(/\s*,\s*/g, " ");
+    return [
+      md(event.date),
+      event.place,
+      workers,
+      event.items,
+      event.amountManwon ? String(event.amountManwon) : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+  });
+  return [
+    group.label,
+    "",
+    ...lines,
+    "",
+    `${fmtAmountManwon(group.amountTotalManwon)}만원`,
+  ].join("\n");
 }
 
 export function toCsv(rows: string[][]) {
@@ -131,10 +178,18 @@ const TITLE_ONLY = /^(사장님|사장|형님|형|님)$/;
 export function parseLines(text: string, now = new Date()) {
   const ok: Parsed[] = [];
   const skipped: string[] = [];
+  let currentBoss = "";
 
   for (const rawLine of text.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line) continue;
+
+    if (/^\d[\d,]*\s*만원$/.test(line)) continue;
+    const bossHeading = line.match(/^(.+?(?:사장님|사장))$/);
+    if (bossHeading) {
+      currentBoss = bossHeading[1];
+      continue;
+    }
 
     const m = line.match(/^(\d{1,2})\s*월\s*(\d{1,2})\s*일\s*(.*)$/);
     if (!m) {
@@ -177,7 +232,18 @@ export function parseLines(text: string, now = new Date()) {
     }
 
     const place = tokens[0];
-    const body = tokens.slice(1, end);
+    let body = tokens.slice(1, end);
+    let amountManwon = 0;
+    const amountToken = body[body.length - 1];
+    const amountMatch = amountToken?.match(/^(\d{1,3}(?:,\d{3})+|\d+)(?:만원)?$/);
+    if (amountMatch) {
+      amountManwon = Number(amountMatch[1].replace(/,/g, ""));
+      if (!Number.isSafeInteger(amountManwon) || amountManwon > 2147483647) {
+        skipped.push(line);
+        continue;
+      }
+      body = body.slice(0, -1);
+    }
     let itemStart = body.findIndex((t) => ITEM_START.test(t) || LETTERS_DIGITS.test(t));
     if (itemStart < 0) itemStart = body.length;
 
@@ -194,7 +260,8 @@ export function parseLines(text: string, now = new Date()) {
       place,
       workers,
       items,
-      boss,
+      amountManwon,
+      boss: boss || currentBoss,
       memo: "",
     });
   }

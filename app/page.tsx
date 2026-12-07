@@ -9,8 +9,10 @@ import {
   EventItem,
   NONE_KEY,
   Parsed,
+  amountReportText,
   bossKey,
   emptyDraft,
+  fmtAmountManwon,
   fmtTotals,
   groupByBoss,
   labelDate,
@@ -286,20 +288,24 @@ export default function Home() {
   }
 
   function groupText(g: (typeof reportGroups)[number]) {
-    const head = `[${g.label}] ${from} ~ ${to} (${g.events.length}건)`;
-    const totals = fmtTotals(g.totals);
-    const lines = g.events.map((e) => {
-      const workers = e.workers.replace(/\s*,\s*/g, " ");
-      return `${shortDate(e.date)} ${[e.place, workers, e.items].filter(Boolean).join(" ")}`;
-    });
-    return [head, totals, "", ...lines].join("\n");
+    return amountReportText(g);
   }
 
   function downloadCsv() {
-    const rows: string[][] = [["사장님", "날짜", "현장", "작업자", "항목", "메모"]];
+    const rows: string[][] = [
+      ["사장님", "날짜", "현장", "작업자", "항목", "금액(만원)", "메모"],
+    ];
     for (const g of reportGroups) {
       for (const e of g.events) {
-        rows.push([e.boss || "미지정", e.date, e.place, e.workers, e.items, e.memo]);
+        rows.push([
+          e.boss || "미지정",
+          e.date,
+          e.place,
+          e.workers,
+          e.items,
+          String(e.amountManwon || 0),
+          e.memo,
+        ]);
       }
     }
     const blob = new Blob([toCsv(rows)], { type: "text/csv;charset=utf-8" });
@@ -481,6 +487,11 @@ export default function Home() {
                               {t}
                             </span>
                           ))}
+                        {e.amountManwon > 0 && (
+                          <span className="tag money">
+                            {fmtAmountManwon(e.amountManwon)}만원
+                          </span>
+                        )}
                         {e.boss ? (
                           <span className="tag boss">{e.boss}꺼</span>
                         ) : (
@@ -540,7 +551,16 @@ export default function Home() {
                   setSelectedDate(calendarDate(month));
                 }}
               >
-                ‹
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path
+                    d="m15 18-6-6 6-6"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
               </button>
               <h2>{calendarMonth.getFullYear()}년 {calendarMonth.getMonth() + 1}월</h2>
               <button
@@ -552,7 +572,16 @@ export default function Home() {
                   setSelectedDate(calendarDate(month));
                 }}
               >
-                ›
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path
+                    d="m9 18 6-6-6-6"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
               </button>
               <button
                 className="btn ghost small calendar-today"
@@ -631,6 +660,11 @@ export default function Home() {
                         e.items.split(/\s+/).map((tag, index) => (
                           <span className="tag" key={index}>{tag}</span>
                         ))}
+                      {e.amountManwon > 0 && (
+                        <span className="tag money">
+                          {fmtAmountManwon(e.amountManwon)}만원
+                        </span>
+                      )}
                       {e.boss ? (
                         <span className="tag boss">{e.boss}꺼</span>
                       ) : (
@@ -695,6 +729,9 @@ export default function Home() {
                     </div>
                   </div>
                   <div className="totals">{fmtTotals(g.totals)}</div>
+                  <div className="money-total">
+                    금액 합계 {fmtAmountManwon(g.amountTotalManwon)}만원
+                  </div>
                   <div className="btns">
                     <button
                       className="btn small"
@@ -734,11 +771,13 @@ export default function Home() {
       {tab === "import" && (
         <>
           <p className="hint">
-            카톡에 쓰던 줄을 그대로 붙여넣으세요. 한 줄에 하나씩, 이런 모양이면 돼요.
+            사장님 이름을 첫 줄에 적고, 날짜별 기록을 붙여넣으세요. 각 줄 끝 금액은 만원 단위예요.
             <br />
-            <b>11월27일 평택 조남경 경비3 김환곤형님꺼</b>
+            <b>김기정사장님</b>
             <br />
-            날짜 → 현장 → 작업자들 → 기계/식대/경비 → <b>○○꺼</b>(누구 사장님 건지) 순서로 나눠서 읽어요.
+            <b>10월1일 김포 2명 대마1대가리 24</b>
+            <br />
+            금액 뒤에 `만원`을 붙여도 되고, 마지막 합계 줄(예: <b>1,788만원</b>)은 자동으로 건너뜁니다.
           </p>
           <textarea
             className="paste"
@@ -787,6 +826,11 @@ export default function Home() {
                     <div className="workers">{p.workers || "작업자 없음"}</div>
                     <div className="tags">
                       {p.items && <span className="tag">{p.items}</span>}
+                      {p.amountManwon > 0 && (
+                        <span className="tag money">
+                          {fmtAmountManwon(p.amountManwon)}만원
+                        </span>
+                      )}
                       {p.boss ? (
                         <span className="tag boss">{p.boss}꺼</span>
                       ) : (
@@ -861,6 +905,26 @@ export default function Home() {
                 placeholder="예: 기계1 식대6 경비3"
                 maxLength={120}
                 onChange={(e) => setDraft({ ...draft, items: e.target.value })}
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="amount-manwon">금액 (만원 단위)</label>
+              <input
+                id="amount-manwon"
+                type="number"
+                min="0"
+                max="2147483647"
+                step="1"
+                inputMode="numeric"
+                placeholder="예: 24 = 24만원"
+                value={draft.amountManwon || ""}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    amountManwon: e.target.value ? Number(e.target.value) : 0,
+                  })
+                }
               />
             </div>
 
