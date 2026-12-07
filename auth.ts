@@ -41,6 +41,7 @@ export function sessionStoreConfig(): SessionStore | null {
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!baseUrl && !serviceKey) return null;
   if (!baseUrl || !serviceKey) {
+    if (process.env.NODE_ENV !== "production") return null;
     throw new Error("Both Supabase session store environment variables are required");
   }
   return { baseUrl: baseUrl.replace(/\/+$/, ""), serviceKey };
