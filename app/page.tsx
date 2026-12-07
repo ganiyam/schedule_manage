@@ -18,6 +18,7 @@ import {
   groupByWorker,
   labelDate,
   lineText,
+  monthDateRange,
   parseLines,
   shortDate,
   toCsv,
@@ -54,11 +55,15 @@ export default function Home() {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
+  const [defaultMonthRange] = useState(() => {
+    const today = todayStr();
+    return monthDateRange(today.slice(0, 7)) ?? { from: today, to: today };
+  });
   const [selectedDate, setSelectedDate] = useState(todayStr());
   const [filter, setFilter] = useState<string>("전체");
   const [q, setQ] = useState("");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
+  const [dateFrom, setDateFrom] = useState(defaultMonthRange.from);
+  const [dateTo, setDateTo] = useState(defaultMonthRange.to);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
@@ -68,9 +73,8 @@ export default function Home() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const year = new Date().getFullYear();
-  const [from, setFrom] = useState(`${year}-01-01`);
-  const [to, setTo] = useState(`${year}-12-31`);
+  const [period, setPeriod] = useState(defaultMonthRange);
+  const { from, to } = period;
   const [open, setOpen] = useState<string | null>(null);
 
   const [pasteText, setPasteText] = useState("");
@@ -153,7 +157,10 @@ export default function Home() {
     return Array.from(map.entries());
   }, [filtered]);
   const hasActiveFilters = Boolean(
-    q.trim() || dateFrom || dateTo || filter !== "전체"
+    q.trim() ||
+      dateFrom !== defaultMonthRange.from ||
+      dateTo !== defaultMonthRange.to ||
+      filter !== "전체"
   );
 
   const calendarDays = useMemo(() => {
@@ -464,8 +471,8 @@ export default function Home() {
                 className="btn ghost small filter-reset"
                 onClick={() => {
                   setQ("");
-                  setDateFrom("");
-                  setDateTo("");
+                  setDateFrom(defaultMonthRange.from);
+                  setDateTo(defaultMonthRange.to);
                   setFilter("전체");
                 }}
               >
@@ -732,11 +739,23 @@ export default function Home() {
           <div className="period">
             <div>
               <label>시작일</label>
-              <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+              <input
+                type="date"
+                value={from}
+                onChange={(e) =>
+                  setPeriod((current) => ({ ...current, from: e.target.value }))
+                }
+              />
             </div>
             <div>
               <label>종료일</label>
-              <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+              <input
+                type="date"
+                value={to}
+                onChange={(e) =>
+                  setPeriod((current) => ({ ...current, to: e.target.value }))
+                }
+              />
             </div>
           </div>
 
@@ -815,11 +834,23 @@ export default function Home() {
           <div className="period">
             <div>
               <label>시작일</label>
-              <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+              <input
+                type="date"
+                value={from}
+                onChange={(e) =>
+                  setPeriod((current) => ({ ...current, from: e.target.value }))
+                }
+              />
             </div>
             <div>
               <label>종료일</label>
-              <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+              <input
+                type="date"
+                value={to}
+                onChange={(e) =>
+                  setPeriod((current) => ({ ...current, to: e.target.value }))
+                }
+              />
             </div>
           </div>
 

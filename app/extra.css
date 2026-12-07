@@ -62,6 +62,10 @@
   }
 }
 
+@media (max-width: 380px) {
+  .filters { grid-template-columns: minmax(0, 1fr); }
+}
+
 .item { grid-template-columns: 1fr auto; align-items: start; }
 .acts { flex-wrap: wrap; justify-content: flex-end; }
 .icon:disabled { opacity: .55; cursor: wait; }
@@ -99,14 +103,28 @@
 .lines div { font-size: 14px; padding: 5px 0; line-height: 1.5; }
 .lines b { font-variant-numeric: tabular-nums; margin-right: 6px; }
 
-.period { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.period {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+  min-width: 0;
+}
+.period > div { min-width: 0; }
 .period label { font-size: 12px; color: var(--sub); display: block; margin-bottom: 4px; }
 .period input {
+  display: block;
   width: 100%;
-  padding: 11px 12px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 11px 8px;
   border-radius: 12px;
   border: 1px solid var(--line);
   background: var(--card);
+  font-size: 16px;
+}
+@media (max-width: 380px) {
+  .period { grid-template-columns: minmax(0, 1fr); }
 }
 
 .summary { color: var(--sub); font-size: 13px; margin: 0 4px 12px; }

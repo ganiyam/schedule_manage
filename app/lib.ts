@@ -21,6 +21,21 @@ export function todayStr() {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+export function monthDateRange(month: string) {
+  const match = month.match(/^(\d{4})-(\d{2})$/);
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const monthNumber = Number(match[2]);
+  if (monthNumber < 1 || monthNumber > 12) return null;
+
+  const endDay = new Date(year, monthNumber, 0).getDate();
+  return {
+    from: `${year}-${pad(monthNumber)}-01`,
+    to: `${year}-${pad(monthNumber)}-${pad(endDay)}`,
+  };
+}
+
 export function parseDate(s: string) {
   const [y, m, d] = s.split("-").map(Number);
   return new Date(y, m - 1, d);
