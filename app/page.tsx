@@ -185,7 +185,14 @@ export default function Home() {
     [events, from, to]
   );
   const reportGroups = useMemo(() => groupByBoss(reportEvents), [reportEvents]);
-  const workerGroups = useMemo(() => groupByWorker(reportEvents), [reportEvents]);
+  const workerGroups = useMemo(
+    () =>
+      groupByWorker(reportEvents).sort(
+        (a, b) =>
+          Number(b.name === "임성일") - Number(a.name === "임성일")
+      ),
+    [reportEvents]
+  );
   const workerCount = useMemo(
     () =>
       new Set(
@@ -844,12 +851,18 @@ export default function Home() {
                 전체 확인 문자 복사
               </button>
               {workerGroups.map((group) => (
-                <div className="card" key={group.key}>
+                <div
+                  className={`card ${group.name === "임성일" ? "worker-leader-card" : ""}`}
+                  key={group.key}
+                >
                   <div className="row">
                     <div>
-                      <h3>
+                      <h3 className="worker-title">
                         {group.name}
                         {group.groupedByCaller && ` ${group.memberCount}명`}
+                        {group.name === "임성일" && (
+                          <span className="tag leader">대장</span>
+                        )}
                       </h3>
                       <div className="meta">
                         {group.visits.length}곳 방문 기록

@@ -77,6 +77,7 @@
 }
 .tag.boss { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 700; }
 .tag.money { color: var(--accent); font-weight: 700; }
+.tag.leader { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-size: 11px; font-weight: 700; }
 .tag.warn { color: var(--danger); border-color: var(--danger); }
 
 .card {
@@ -87,6 +88,8 @@
   margin-bottom: 10px;
 }
 .card h3 { margin: 0; font-size: 17px; }
+.card .worker-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.card.worker-leader-card { border-color: var(--accent); }
 .card .meta { color: var(--sub); font-size: 13px; margin-top: 3px; }
 .card .totals { margin-top: 8px; font-weight: 700; font-size: 14px; }
 .card .money-total { margin-top: 4px; font-weight: 700; color: var(--accent); }
