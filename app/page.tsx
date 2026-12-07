@@ -34,6 +34,30 @@ function calendarDate(date: Date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+function CalendarDateIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <rect
+        x="3"
+        y="5"
+        width="18"
+        height="16"
+        rx="2"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+      />
+      <path
+        d="M16 3v4M8 3v4M3 10h18"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 async function copyText(text: string) {
   try {
     await navigator.clipboard.writeText(text);
@@ -454,18 +478,24 @@ export default function Home() {
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
-            <input
-              type="date"
-              aria-label="시작일"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-            />
-            <input
-              type="date"
-              aria-label="종료일"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-            />
+            <div className="date-input">
+              <input
+                type="date"
+                aria-label="시작일"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+              />
+              <CalendarDateIcon />
+            </div>
+            <div className="date-input">
+              <input
+                type="date"
+                aria-label="종료일"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+              />
+              <CalendarDateIcon />
+            </div>
             {hasActiveFilters && (
               <button
                 className="btn ghost small filter-reset"
@@ -739,23 +769,31 @@ export default function Home() {
           <div className="period">
             <div>
               <label>시작일</label>
-              <input
-                type="date"
-                value={from}
-                onChange={(e) =>
-                  setPeriod((current) => ({ ...current, from: e.target.value }))
-                }
-              />
+              <div className="date-input">
+                <input
+                  type="date"
+                  aria-label="시작일"
+                  value={from}
+                  onChange={(e) =>
+                    setPeriod((current) => ({ ...current, from: e.target.value }))
+                  }
+                />
+                <CalendarDateIcon />
+              </div>
             </div>
             <div>
               <label>종료일</label>
-              <input
-                type="date"
-                value={to}
-                onChange={(e) =>
-                  setPeriod((current) => ({ ...current, to: e.target.value }))
-                }
-              />
+              <div className="date-input">
+                <input
+                  type="date"
+                  aria-label="종료일"
+                  value={to}
+                  onChange={(e) =>
+                    setPeriod((current) => ({ ...current, to: e.target.value }))
+                  }
+                />
+                <CalendarDateIcon />
+              </div>
             </div>
           </div>
 
@@ -834,23 +872,31 @@ export default function Home() {
           <div className="period">
             <div>
               <label>시작일</label>
-              <input
-                type="date"
-                value={from}
-                onChange={(e) =>
-                  setPeriod((current) => ({ ...current, from: e.target.value }))
-                }
-              />
+              <div className="date-input">
+                <input
+                  type="date"
+                  aria-label="시작일"
+                  value={from}
+                  onChange={(e) =>
+                    setPeriod((current) => ({ ...current, from: e.target.value }))
+                  }
+                />
+                <CalendarDateIcon />
+              </div>
             </div>
             <div>
               <label>종료일</label>
-              <input
-                type="date"
-                value={to}
-                onChange={(e) =>
-                  setPeriod((current) => ({ ...current, to: e.target.value }))
-                }
-              />
+              <div className="date-input">
+                <input
+                  type="date"
+                  aria-label="종료일"
+                  value={to}
+                  onChange={(e) =>
+                    setPeriod((current) => ({ ...current, to: e.target.value }))
+                  }
+                />
+                <CalendarDateIcon />
+              </div>
             </div>
           </div>
 

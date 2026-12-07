@@ -49,10 +49,42 @@
 .filters input[type="search"] { grid-column: 1 / -1; }
 .filters .filter-reset { grid-column: 1 / -1; justify-self: start; }
 .filters input:focus { border-color: var(--accent); }
+.date-input {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+.date-input input { padding-right: 36px; }
+.date-input svg {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  width: 18px;
+  height: 18px;
+  color: var(--sub);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
 
 @media (max-width: 560px) {
   .tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .filters { grid-template-columns: repeat(2, minmax(0, calc(50% - 4px))); }
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .filters input[type="search"] {
+    flex: 0 0 100%;
+    grid-column: auto;
+  }
+  .filters .date-input {
+    flex: 0 0 calc(50% - 10px);
+    width: calc(50% - 10px);
+  }
+  .filters .filter-reset {
+    grid-column: auto;
+    justify-self: auto;
+  }
   .chips {
     flex-wrap: wrap;
     overflow-x: visible;
@@ -120,8 +152,19 @@
   background: var(--card);
   font-size: 16px;
 }
+.period .date-input input { padding-right: 36px; }
 @media (max-width: 560px) {
-  .period { grid-template-columns: repeat(2, minmax(0, calc(50% - 4px))); }
+  .period {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+  }
+  .period > div {
+    flex: 0 0 calc(50% - 10px);
+    width: calc(50% - 10px);
+    min-width: 0;
+  }
+  .date-input input::-webkit-calendar-picker-indicator { opacity: 0; }
 }
 
 .summary { color: var(--sub); font-size: 13px; margin: 0 4px 12px; }
