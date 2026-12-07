@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+// @ts-ignore Next.js handles CSS side-effect imports at build time.
 import "./extra.css";
 import {
   Draft,
@@ -21,6 +22,7 @@ import {
 } from "./lib";
 
 type Tab = "list" | "calendar" | "report" | "import";
+type ToastAction = { label: string; run: () => void | Promise<void> };
 
 function calendarDate(date: Date) {
   const pad = (value: number) => String(value).padStart(2, "0");
@@ -51,10 +53,16 @@ export default function Home() {
   const [selectedDate, setSelectedDate] = useState(todayStr());
   const [filter, setFilter] = useState<string>("전체");
   const [q, setQ] = useState("");
-  const [dateFilter, setDateFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
+  const [toastAction, setToastAction] = useState<ToastAction | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [registering, setRegistering] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const year = new Date().getFullYear();
   const [from, setFrom] = useState(`${year}-01-01`);
@@ -63,6 +71,17 @@ export default function Home() {
 
   const [pasteText, setPasteText] = useState("");
   const [preview, setPreview] = useState<{ ok: Parsed[]; skipped: string[] } | null>(null);
+
+  const showToast = useCallback((msg: string, action?: ToastAction) => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToast(msg);
+    setToastAction(action ?? null);
+    toastTimer.current = setTimeout(() => {
+      setToast("");
+      setToastAction(null);
+      toastTimer.current = null;
+    }, action ? 6000 : 2500);
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -73,27 +92,34 @@ export default function Home() {
         return;
       }
       if (!res.ok) {
-        // 저장소(Supabase) 연결 문제 등: 빈 목록으로 오해하지 않게 알려주기
-        const j = await res.json().catch(() => ({}));
-        showToast(j.error || "기록을 불러오지 못했어요");
-        return;
+        const body = (await res.json().catch(() => null)) as
+          | { error?: unknown }
+          | null;
+        showToast(
+          typeof body?.error === "string"
+            ? body.error
+            : "기록을 불러오지 못했어요"
+        );
+        return false;
       }
       setEvents(await res.json());
+      return true;
+    } catch {
+      showToast("기록을 불러오지 못했어요. 연결을 확인해주세요.");
+      return false;
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [showToast]);
 
   useEffect(() => {
-    load();
-    const t = setInterval(load, 20000);
-    return () => clearInterval(t);
+    void load();
+    const t = setInterval(() => void load(), 20000);
+    return () => {
+      clearInterval(t);
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+    };
   }, [load]);
-
-  function showToast(msg: string) {
-    setToast(msg);
-    setTimeout(() => setToast(""), 2000);
-  }
 
   const bossGroups = useMemo(() => groupByBoss(events), [events]);
 
@@ -105,14 +131,14 @@ export default function Home() {
         if (filter === NONE_KEY) return !e.boss.trim();
         return bossKey(e.boss) === filter;
       })
-      .filter((e) => !dateFilter || e.date === dateFilter)
+      .filter((e) => (!dateFrom || e.date >= dateFrom) && (!dateTo || e.date <= dateTo))
       .filter(
         (e) =>
           !needle ||
           [e.place, e.workers, e.items, e.boss, e.memo].join(" ").includes(needle)
       )
       .sort((a, b) => b.date.localeCompare(a.date) || a.place.localeCompare(b.place, "ko"));
-  }, [events, filter, q, dateFilter]);
+  }, [events, filter, q, dateFrom, dateTo]);
 
   const byDate = useMemo(() => {
     const map = new Map<string, EventItem[]>();
@@ -122,6 +148,9 @@ export default function Home() {
     }
     return Array.from(map.entries());
   }, [filtered]);
+  const hasActiveFilters = Boolean(
+    q.trim() || dateFrom || dateTo || filter !== "전체"
+  );
 
   const calendarDays = useMemo(() => {
     const firstDay = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1);
@@ -154,31 +183,97 @@ export default function Home() {
   const reportGroups = useMemo(() => groupByBoss(reportEvents), [reportEvents]);
 
   async function save() {
-    if (!draft) return;
+    if (!draft || saving) return;
     setError("");
     if (!draft.date) return setError("날짜를 골라주세요");
     if (!draft.place.trim() && !draft.workers.trim() && !draft.boss.trim()) {
       return setError("현장, 작업자, 사장님 중 하나는 적어주세요");
     }
-    const res = await fetch("/api/events", {
-      method: draft.id ? "PUT" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(draft),
-    });
-    if (!res.ok) {
-      const j = await res.json().catch(() => ({}));
-      return setError(j.error || "저장에 실패했어요");
+    setSaving(true);
+    try {
+      const res = await fetch("/api/events", {
+        method: draft.id ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(draft),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as
+          | { error?: unknown }
+          | null;
+        setError(
+          typeof body?.error === "string" ? body.error : "저장에 실패했어요"
+        );
+        return;
+      }
+      setDraft(null);
+      if (await load()) showToast(draft.id ? "수정했어요" : "추가했어요");
+    } catch {
+      setError("저장하지 못했어요. 연결을 확인하고 다시 시도해주세요.");
+    } finally {
+      setSaving(false);
     }
-    setDraft(null);
-    await load();
-    showToast(draft.id ? "수정했어요" : "추가했어요");
   }
 
-  async function remove(id: string) {
+  async function restore(event: EventItem) {
+    const { id: _id, ...item } = event;
+    try {
+      const res = await fetch("/api/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(item),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as
+          | { error?: unknown }
+          | null;
+        showToast(
+          typeof body?.error === "string"
+            ? body.error
+            : "삭제를 되돌리지 못했어요"
+        );
+        return;
+      }
+      const restored = (await res.json()) as EventItem;
+      setEvents((current) => [...current, restored]);
+      showToast("삭제를 되돌렸어요");
+    } catch {
+      showToast("삭제를 되돌리지 못했어요. 연결을 확인해주세요.");
+    }
+  }
+
+  async function remove(event: EventItem) {
+    if (deletingId) return;
     if (!confirm("이 줄을 삭제할까요?")) return;
-    await fetch(`/api/events?id=${id}`, { method: "DELETE" });
-    await load();
-    showToast("삭제했어요");
+    setDeletingId(event.id);
+    try {
+      const res = await fetch(`/api/events?id=${event.id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as
+          | { error?: unknown }
+          | null;
+        showToast(
+          typeof body?.error === "string"
+            ? body.error
+            : "삭제하지 못했어요"
+        );
+        return;
+      }
+      setEvents((current) => current.filter((item) => item.id !== event.id));
+      showToast("삭제했어요", {
+        label: "되돌리기",
+        run: () => restore(event),
+      });
+    } catch {
+      showToast("삭제하지 못했어요. 연결을 확인해주세요.");
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  function duplicate(event: EventItem) {
+    const { id: _id, ...item } = event;
+    setError("");
+    setDraft({ ...item, date: todayStr() });
   }
 
   async function copyForKakao() {
@@ -221,19 +316,37 @@ export default function Home() {
   }
 
   async function register() {
-    if (!preview || preview.ok.length === 0) return;
-    const res = await fetch("/api/events", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(preview.ok),
-    });
-    if (!res.ok) return showToast("등록에 실패했어요");
-    const j = await res.json();
-    setPasteText("");
-    setPreview(null);
-    await load();
-    setTab("list");
-    showToast(`${j.added}건 등록${j.skipped ? `, 중복/오류 ${j.skipped}건 제외` : ""}`);
+    if (!preview || preview.ok.length === 0 || registering) return;
+    setRegistering(true);
+    try {
+      const res = await fetch("/api/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(preview.ok),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as
+          | { error?: unknown }
+          | null;
+        showToast(
+          typeof body?.error === "string" ? body.error : "등록에 실패했어요"
+        );
+        return;
+      }
+      const result = (await res.json()) as { added: number; skipped: number };
+      setPasteText("");
+      setPreview(null);
+      if (await load()) {
+        setTab("list");
+        showToast(
+          `${result.added}건 등록${result.skipped ? `, 중복/오류 ${result.skipped}건 제외` : ""}`
+        );
+      }
+    } catch {
+      showToast("등록하지 못했어요. 연결을 확인해주세요.");
+    } finally {
+      setRegistering(false);
+    }
   }
 
   return (
@@ -246,8 +359,21 @@ export default function Home() {
         <button
           className="btn ghost small"
           onClick={async () => {
-            await fetch("/api/logout", { method: "POST" });
-            window.location.href = "/login";
+            try {
+              const res = await fetch("/api/logout", { method: "POST" });
+              if (!res.ok) {
+                const body = await res.json().catch(() => null);
+                showToast(
+                  typeof body?.error === "string"
+                    ? body.error
+                    : "로그아웃을 완료하지 못했어요"
+                );
+                return;
+              }
+              window.location.href = "/login";
+            } catch {
+              showToast("로그아웃을 완료하지 못했어요. 연결을 확인해주세요.");
+            }
           }}
         >
           잠그기
@@ -273,15 +399,37 @@ export default function Home() {
         <>
           <div className="filters">
             <input
+              type="search"
               placeholder="현장, 이름 검색"
+              aria-label="현장 또는 이름 검색"
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
             <input
               type="date"
-              value={dateFilter}
-              onChange={(e) => setDateFilter(e.target.value)}
+              aria-label="시작일"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
             />
+            <input
+              type="date"
+              aria-label="종료일"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+            />
+            {hasActiveFilters && (
+              <button
+                className="btn ghost small filter-reset"
+                onClick={() => {
+                  setQ("");
+                  setDateFrom("");
+                  setDateTo("");
+                  setFilter("전체");
+                }}
+              >
+                필터 초기화
+              </button>
+            )}
           </div>
 
           {bossGroups.length > 0 && (
@@ -300,6 +448,8 @@ export default function Home() {
               })}
             </div>
           )}
+
+          {!loading && <p className="summary">검색 결과 {filtered.length}건</p>}
 
           {loading ? (
             <div className="empty">불러오는 중…</div>
@@ -340,11 +490,18 @@ export default function Home() {
                       {e.memo && <div className="memo">{e.memo}</div>}
                     </div>
                     <div className="acts">
+                      <button className="icon" onClick={() => duplicate(e)}>
+                        복사
+                      </button>
                       <button className="icon" onClick={() => setDraft({ ...e })}>
                         수정
                       </button>
-                      <button className="icon del" onClick={() => remove(e.id)}>
-                        삭제
+                      <button
+                        className="icon del"
+                        disabled={deletingId !== null}
+                        onClick={() => remove(e)}
+                      >
+                        {deletingId === e.id ? "삭제 중" : "삭제"}
                       </button>
                     </div>
                   </article>
@@ -483,8 +640,15 @@ export default function Home() {
                     {e.memo && <div className="memo">{e.memo}</div>}
                   </div>
                   <div className="acts">
+                    <button className="icon" onClick={() => duplicate(e)}>복사</button>
                     <button className="icon" onClick={() => setDraft({ ...e })}>수정</button>
-                    <button className="icon del" onClick={() => remove(e.id)}>삭제</button>
+                    <button
+                      className="icon del"
+                      disabled={deletingId !== null}
+                      onClick={() => remove(e)}
+                    >
+                      {deletingId === e.id ? "삭제 중" : "삭제"}
+                    </button>
                   </div>
                 </article>
               ))
@@ -601,7 +765,25 @@ export default function Home() {
               <div style={{ marginTop: 8 }}>
                 {preview.ok.map((p, i) => (
                   <div className="preview-item" key={i}>
-                    <b>{shortDate(p.date)}</b> {p.place}
+                    <div className="preview-head">
+                      <b>{shortDate(p.date)} {p.place}</b>
+                      <button
+                        className="icon del"
+                        aria-label={`${shortDate(p.date)} ${p.place} 줄 제외`}
+                        onClick={() =>
+                          setPreview((current) =>
+                            current
+                              ? {
+                                  ...current,
+                                  ok: current.ok.filter((_, index) => index !== i),
+                                }
+                              : current
+                          )
+                        }
+                      >
+                        제외
+                      </button>
+                    </div>
                     <div className="workers">{p.workers || "작업자 없음"}</div>
                     <div className="tags">
                       {p.items && <span className="tag">{p.items}</span>}
@@ -625,8 +807,12 @@ export default function Home() {
                 </div>
               )}
               <div className="btns">
-                <button className="btn" onClick={register} disabled={preview.ok.length === 0}>
-                  {preview.ok.length}건 등록하기
+                <button
+                  className="btn"
+                  onClick={register}
+                  disabled={preview.ok.length === 0 || registering}
+                >
+                  {registering ? "등록 중..." : `${preview.ok.length}건 등록하기`}
                 </button>
               </div>
             </div>
@@ -720,15 +906,33 @@ export default function Home() {
               <button className="btn ghost" onClick={() => setDraft(null)}>
                 취소
               </button>
-              <button className="btn" onClick={save}>
-                저장
+              <button className="btn" onClick={save} disabled={saving}>
+                {saving ? "저장 중..." : "저장"}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {toast && <div className="toast">{toast}</div>}
+      {toast && (
+        <div className="toast" role="status" aria-live="polite">
+          <span>{toast}</span>
+          {toastAction && (
+            <button
+              type="button"
+              onClick={() => {
+                const action = toastAction;
+                setToast("");
+                setToastAction(null);
+                if (toastTimer.current) clearTimeout(toastTimer.current);
+                void action.run();
+              }}
+            >
+              {toastAction.label}
+            </button>
+          )}
+        </div>
+      )}
     </main>
   );
 }

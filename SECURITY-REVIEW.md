@@ -2,13 +2,27 @@
 
 Review date: 2026-12-07
 
+## Remediation status
+
+Updated: 2026-12-07
+
+- Finding 1: Login throttling now keys off Vercel's validated
+  `x-vercel-forwarded-for` header. The in-memory limiter is still best-effort
+  and is not shared across serverless instances.
+- Finding 2: Sessions now have server-checked expiry and are stored in
+  `work_auth_sessions` so logout can revoke them. Run
+  [supabase/auth_sessions.sql](./supabase/auth_sessions.sql) once in Supabase;
+  production authentication fails closed until the table is available.
+- Finding 3: CSV formula-leading values are prefixed with a text marker before
+  CSV quoting.
+
 ## Scope
 
 Reviewed authentication and session handling, API input and authorization paths,
 data storage references, CSV export, and deployment configuration. Secret values
 in local environment files were not inspected.
 
-## Findings
+## Findings before remediation
 
 ### 1. Forwarded client IP can be spoofed for login throttling
 

@@ -1,5 +1,16 @@
+import { isIP } from "node:net";
 import { NextResponse } from "next/server";
-import { COOKIE, cookieOptions, safeEqual, sessionToken } from "@/auth";
+import {
+  COOKIE,
+  SESSION_MAX_AGE_SECONDS,
+  type SessionStore,
+  cookieOptions,
+  createSessionToken,
+  createStoredSession,
+  passwordProof,
+  sessionStoreConfig,
+  safeEqual,
+} from "@/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +28,26 @@ export async function POST(req: Request) {
     );
   }
 
-  const ip = (req.headers.get("x-forwarded-for") ?? "unknown").split(",")[0].trim();
+  let store: SessionStore | null;
+  try {
+    store = sessionStoreConfig();
+  } catch (error) {
+    console.error("Invalid session store configuration", error);
+    return NextResponse.json(
+      { error: "Supabase 세션 저장소 설정을 확인해주세요" },
+      { status: 503 }
+    );
+  }
+  if (process.env.NODE_ENV === "production" && !store) {
+    return NextResponse.json(
+      { error: "보안 세션을 위해 Supabase 설정이 필요해요" },
+      { status: 503 }
+    );
+  }
+
+  // Vercel overwrites this header, unlike a client-supplied X-Forwarded-For.
+  const forwardedIp = req.headers.get("x-vercel-forwarded-for")?.trim() ?? "";
+  const ip = isIP(forwardedIp) ? forwardedIp.toLowerCase() : "unknown";
   const now = Date.now();
 
   if (fails.size > 500) {
@@ -35,7 +65,7 @@ export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as { password?: unknown };
   const input = String(body.password ?? "");
 
-  const ok = safeEqual(await sessionToken(input), await sessionToken(password));
+  const ok = safeEqual(await passwordProof(input), await passwordProof(password));
   if (!ok) {
     const fresh = rec && now - rec.t < WINDOW ? rec : { n: 0, t: now };
     fresh.n += 1;
@@ -45,7 +75,28 @@ export async function POST(req: Request) {
   }
 
   fails.delete(ip);
+  const claims = {
+    id: crypto.randomUUID(),
+    expiresAt: Math.floor(Date.now() / 1000) + SESSION_MAX_AGE_SECONDS,
+  };
+  const signingKey = store?.serviceKey ?? password;
+  const token = await createSessionToken(password, signingKey, claims);
+  if (store) {
+    try {
+      await createStoredSession(store, claims);
+    } catch (error) {
+      console.error("Could not create session", error);
+      return NextResponse.json(
+        { error: "로그인 세션을 저장하지 못했어요. Supabase 설정을 확인해주세요." },
+        { status: 503 }
+      );
+    }
+  }
+
   const res = NextResponse.json({ ok: true });
-  res.cookies.set(COOKIE, await sessionToken(password), cookieOptions(req));
+  res.cookies.set(COOKIE, token, {
+    ...cookieOptions(req),
+    maxAge: Math.max(0, claims.expiresAt - Math.floor(Date.now() / 1000)),
+  });
   return res;
 }

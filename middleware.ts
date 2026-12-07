@@ -1,5 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
-import { COOKIE, safeEqual, sessionToken } from "@/auth";
+import {
+  COOKIE,
+  type SessionStore,
+  hasStoredSession,
+  parseSessionToken,
+  sessionStoreConfig,
+} from "@/auth";
+
+function sessionUnavailable(req: NextRequest) {
+  const message =
+    "세션 저장소에 연결할 수 없어요. Supabase 설정과 work_auth_sessions 테이블을 확인해주세요.";
+  return req.nextUrl.pathname.startsWith("/api/")
+    ? NextResponse.json({ error: message }, { status: 503 })
+    : new NextResponse(message, {
+        status: 503,
+        headers: { "content-type": "text/plain; charset=utf-8" },
+      });
+}
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
@@ -28,9 +45,36 @@ export async function middleware(req: NextRequest) {
     return NextResponse.next();
   }
 
+  let store: SessionStore | null;
+  try {
+    store = sessionStoreConfig();
+  } catch (error) {
+    console.error("Invalid session store configuration", error);
+    return sessionUnavailable(req);
+  }
+  if (process.env.NODE_ENV === "production" && !store) {
+    return sessionUnavailable(req);
+  }
+
   const cookie = req.cookies.get(COOKIE)?.value ?? "";
-  if (cookie && safeEqual(cookie, await sessionToken(password))) {
-    return NextResponse.next();
+  if (cookie) {
+    try {
+      const claims = await parseSessionToken(
+        cookie,
+        password,
+        store?.serviceKey ?? password
+      );
+      if (
+        claims &&
+        claims.expiresAt > Math.floor(Date.now() / 1000) &&
+        (!store || (await hasStoredSession(store, claims.id)))
+      ) {
+        return NextResponse.next();
+      }
+    } catch (error) {
+      console.error("Session validation failed", error);
+      return sessionUnavailable(req);
+    }
   }
 
   if (pathname.startsWith("/api/")) {

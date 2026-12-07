@@ -1,7 +1,21 @@
-// 비밀번호 로그인에 쓰는 공용 함수 (middleware와 API 둘 다에서 사용)
+// Shared authentication helpers for middleware and API routes.
 
 export const COOKIE = "work_auth";
-const MAX_AGE = 60 * 60 * 24 * 30; // 30일
+export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
+
+const SESSION_TABLE = "work_auth_sessions";
+const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type SessionStore = {
+  baseUrl: string;
+  serviceKey: string;
+};
+
+export type SessionClaims = {
+  id: string;
+  expiresAt: number;
+};
 
 async function hmacHex(key: string, msg: string) {
   const enc = new TextEncoder();
@@ -18,12 +32,127 @@ async function hmacHex(key: string, msg: string) {
     .join("");
 }
 
-/** 비밀번호로 만든 로그인 증표. 비밀번호를 바꾸면 기존 로그인은 모두 풀려요. */
-export function sessionToken(password: string) {
-  return hmacHex(password, "work-log-session-v1");
+export function passwordProof(password: string) {
+  return hmacHex(password, "work-log-password-check-v1");
 }
 
-/** 글자 하나씩 끝까지 비교해서, 비교 시간으로 비밀번호를 추측하지 못하게 함 */
+export function sessionStoreConfig(): SessionStore | null {
+  const baseUrl = process.env.SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!baseUrl && !serviceKey) return null;
+  if (!baseUrl || !serviceKey) {
+    throw new Error("Both Supabase session store environment variables are required");
+  }
+  return { baseUrl: baseUrl.replace(/\/+$/, ""), serviceKey };
+}
+
+async function sessionStoreRequest(
+  store: SessionStore,
+  query: string,
+  init: { method: string; body?: unknown }
+) {
+  const headers: Record<string, string> = {
+    apikey: store.serviceKey,
+    Accept: "application/json",
+    Prefer: "return=minimal",
+  };
+  if (store.serviceKey.startsWith("eyJ")) {
+    headers.Authorization = `Bearer ${store.serviceKey}`;
+  }
+  if (init.body !== undefined) headers["Content-Type"] = "application/json";
+
+  const res = await fetch(
+    `${store.baseUrl}/rest/v1/${SESSION_TABLE}${query}`,
+    {
+      method: init.method,
+      headers,
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      cache: "no-store",
+    }
+  );
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(
+      `Supabase session request failed (${res.status}): ${detail.slice(0, 300)}`
+    );
+  }
+  return res;
+}
+
+export async function createSessionToken(
+  password: string,
+  signingKey: string,
+  claims: SessionClaims
+) {
+  const payload = `work-log-session-v2:${password}:${claims.id}:${claims.expiresAt}`;
+  const signature = await hmacHex(signingKey, payload);
+  return `${claims.id}.${claims.expiresAt}.${signature}`;
+}
+
+export async function parseSessionToken(
+  token: string,
+  password: string,
+  signingKey: string
+): Promise<SessionClaims | null> {
+  const [id, expiresText, signature, extra] = token.split(".");
+  if (
+    extra !== undefined ||
+    !UUID.test(id ?? "") ||
+    !/^\d{10}$/.test(expiresText ?? "")
+  ) {
+    return null;
+  }
+
+  const expiresAt = Number(expiresText);
+  const payload = `work-log-session-v2:${password}:${id}:${expiresAt}`;
+  const expected = await hmacHex(signingKey, payload);
+  return safeEqual(signature ?? "", expected) ? { id, expiresAt } : null;
+}
+
+export async function createStoredSession(
+  store: SessionStore,
+  claims: SessionClaims
+) {
+  const cleanup = new URLSearchParams({
+    expires_at: `lt.${new Date().toISOString()}`,
+  });
+  await sessionStoreRequest(store, `?${cleanup}`, { method: "DELETE" });
+  await sessionStoreRequest(store, "", {
+    method: "POST",
+    body: {
+      id: claims.id,
+      expires_at: new Date(claims.expiresAt * 1000).toISOString(),
+    },
+  });
+}
+
+export async function hasStoredSession(store: SessionStore, id: string) {
+  const query = new URLSearchParams({
+    id: `eq.${id}`,
+    expires_at: `gt.${new Date().toISOString()}`,
+    select: "id",
+    limit: "1",
+  });
+  const res = await sessionStoreRequest(store, `?${query}`, { method: "GET" });
+  const rows: unknown = await res.json();
+  if (!Array.isArray(rows)) {
+    throw new Error("Supabase returned an invalid session response");
+  }
+  return rows.some(
+    (row: unknown) =>
+      typeof row === "object" &&
+      row !== null &&
+      "id" in row &&
+      row.id === id
+  );
+}
+
+export async function revokeStoredSession(store: SessionStore, id: string) {
+  const query = new URLSearchParams({ id: `eq.${id}` });
+  await sessionStoreRequest(store, `?${query}`, { method: "DELETE" });
+}
+
+/** Constant-time comparison to reduce timing leakage for secrets and signatures. */
 export function safeEqual(a: string, b: string) {
   let diff = a.length ^ b.length;
   const n = Math.max(a.length, b.length);
@@ -33,15 +162,16 @@ export function safeEqual(a: string, b: string) {
   return diff === 0;
 }
 
-/** https로 접속했을 때만 Secure 쿠키로 (http://localhost에서 사파리 로그인이 막히는 문제 방지) */
+/** Use HTTPS-only cookies when the request arrived over HTTPS. */
 export function cookieOptions(req: Request) {
   const proto =
-    req.headers.get("x-forwarded-proto") ?? new URL(req.url).protocol.replace(":", "");
+    req.headers.get("x-forwarded-proto") ??
+    new URL(req.url).protocol.replace(":", "");
   return {
     httpOnly: true,
     sameSite: "lax" as const,
     secure: proto === "https",
     path: "/",
-    maxAge: MAX_AGE,
+    maxAge: SESSION_MAX_AGE_SECONDS,
   };
 }

@@ -116,7 +116,10 @@ export function lineText(e: Parsed) {
 }
 
 export function toCsv(rows: string[][]) {
-  const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+  const esc = (v: string) => {
+    const safe = /^[\u0000-\u0020]*[=+\-@]/.test(v) ? `'${v}` : v;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
   // BOM: 엑셀에서 한글이 깨지지 않게
   return "﻿" + rows.map((r) => r.map(esc).join(",")).join("\r\n");
 }

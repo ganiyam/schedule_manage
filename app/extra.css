@@ -20,6 +20,7 @@
 }
 .tab.on { background: var(--accent); color: var(--accent-ink); }
 .tab { font-size: 13px; }
+.tab { min-height: 42px; }
 
 .login {
   min-height: 100dvh;
@@ -35,7 +36,7 @@
 .login-submit { width: 100%; }
 .login-submit:disabled { opacity: .65; cursor: wait; }
 
-.filters { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-bottom: 10px; }
+.filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
 .filters input {
   width: 100%;
   padding: 11px 13px;
@@ -45,9 +46,25 @@
   outline: none;
   min-width: 0;
 }
+.filters input[type="search"] { grid-column: 1 / -1; }
+.filters .filter-reset { grid-column: 1 / -1; justify-self: start; }
 .filters input:focus { border-color: var(--accent); }
 
+@media (max-width: 560px) {
+  .tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chips {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+  .chips .chip {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+}
+
 .item { grid-template-columns: 1fr auto; align-items: start; }
+.acts { flex-wrap: wrap; justify-content: flex-end; }
+.icon:disabled { opacity: .55; cursor: wait; }
 .place { font-weight: 700; font-size: 16px; }
 .workers { margin-top: 3px; font-size: 14px; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
@@ -181,6 +198,19 @@
 .hint { color: var(--sub); font-size: 13px; line-height: 1.6; margin: 0 4px 10px; }
 .preview-item { padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .preview-item:last-child { border-bottom: 0; }
+.preview-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.preview-head b { min-width: 0; overflow-wrap: anywhere; }
 .skipped { color: var(--sub); font-size: 12px; word-break: break-all; }
 
 .fab .btn.ghost { white-space: nowrap; }
+.toast { display: flex; align-items: center; gap: 12px; max-width: calc(100% - 24px); }
+.toast button {
+  border: 0;
+  padding: 2px 0;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.btn:disabled { opacity: .6; cursor: wait; }

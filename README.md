@@ -21,9 +21,14 @@ npm run build && npm start
   - Vercel: Settings → Environment Variables → `APP_PASSWORD` 추가 후 **Redeploy**
 - 비밀번호를 바꾸면 이미 로그인한 기기도 모두 다시 로그인해야 해요.
 - 화면 오른쪽 위 **잠그기** 버튼으로 로그아웃할 수 있어요.
+- 로그인 세션은 Supabase에 저장되어 로그아웃하면 서버에서도 즉시 폐기돼요.
+  Supabase SQL Editor에서 `supabase/auth_sessions.sql`을 한 번 실행해야 해요.
+- Supabase 없이 `npm run dev`로 실행하면 로컬 개발용 세션을 사용해요.
+  이 모드에서는 로그아웃이 현재 브라우저 쿠키만 지우므로 배포 환경으로 사용하지 마세요.
 - `npm run dev`(개발 모드)에서 `APP_PASSWORD`가 없으면 비밀번호 없이 열려요.
   배포 환경(`npm start`, Vercel)에서 `APP_PASSWORD`가 없으면 아무도 못 들어가게 막아요.
-- 같은 곳에서 8번 넘게 틀리면 10분 동안 잠시 막아요(서버가 새로 뜨면 초기화되는 간단한 방식).
+- 같은 서버 실행 환경에서 8번 넘게 틀리면 10분 동안 잠시 막아요.
+  간단한 메모리 기반 제한이라 서버 재시작이나 Vercel의 다른 서버리스 인스턴스와는 공유되지 않아요.
 
 ## 데이터 저장 (Supabase)
 
