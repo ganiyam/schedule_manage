@@ -66,29 +66,22 @@
 }
 
 .filters {
-  /* display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr)); */
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 10px;
 }
 .filters input {
   width: 100%;
-
   min-width: 0;
   padding: 11px 13px;
   border-radius: 12px;
   border: 1px solid var(--line);
   background: var(--card);
   outline: none;
-  min-width: 0;
 }
 .filters input[type="search"] {
-  grid-column: 1 / -1;
-}
-.filters .filter-reset {
-  grid-column: 1 / -1;
-  justify-self: start;
+  flex: 0 0 100%;
 }
 .filters input:focus {
   border-color: var(--accent);
@@ -98,9 +91,10 @@
   width: calc(50% - 4px);
   min-width: 0;
   font-size: 14px;
-  overflow: hidden; /* 혹시 넘쳐도 잘라내기 */
+  overflow: hidden;
 }
 .date-input input[type="date"] {
+  display: block;
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
@@ -110,10 +104,12 @@
   background: var(--card);
   outline: none;
   padding-right: 36px;
-  max-width: 100%;
   -webkit-appearance: none;
   appearance: none;
   font-size: 16px;
+}
+.date-input input[type="date"]:focus {
+  border-color: var(--accent);
 }
 .date-input svg {
   position: absolute;
@@ -171,23 +167,6 @@
 @media (max-width: 560px) {
   .tabs {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .filters {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-  }
-  .filters input[type="search"] {
-    flex: 0 0 100%;
-    grid-column: auto;
-  }
-  .filters .date-input {
-    /* flex: 0 0 calc(50% - 10px); */
-    /* width: calc(50% - 10px); */
-  }
-  .filters .filter-reset {
-    grid-column: auto;
-    justify-self: auto;
   }
   .chips {
     flex-wrap: wrap;
@@ -317,17 +296,14 @@
 }
 
 .period {
-  /* display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr)); */
   display: flex;
   gap: 8px;
   margin-bottom: 12px;
   min-width: 0;
 }
 .period > div {
-  /* min-width: 0; */
   flex: 1;
-  /* width: 80%; */
+  min-width: 0;
 }
 .period .date-input {
   width: 100%;
@@ -340,17 +316,6 @@
   color: var(--sub);
   display: block;
   margin-bottom: 4px;
-}
-.period input {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  /* max-width: 100%; */
-  padding: 11px 8px;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background: var(--card);
-  font-size: 16px;
 }
 .date-input input::-webkit-calendar-picker-indicator {
   opacity: 0;
