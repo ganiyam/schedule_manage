@@ -95,7 +95,9 @@ export default function Home() {
   const [saving, setSaving] = useState(false);
   const [registering, setRegistering] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<EventItem | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelDeleteRef = useRef<HTMLButtonElement>(null);
 
   const [period, setPeriod] = useState(defaultMonthRange);
   const { from, to } = period;
@@ -152,6 +154,37 @@ export default function Home() {
       if (toastTimer.current) clearTimeout(toastTimer.current);
     };
   }, [load]);
+
+  useEffect(() => {
+    if (!deleteTarget) return;
+    if (!deletingId) cancelDeleteRef.current?.focus();
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape" && !deletingId) {
+        setDeleteTarget(null);
+      }
+      if (event.key === "Tab") {
+        const dialog = document.querySelector(".confirm-dialog");
+        const buttons = dialog?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)");
+        if (!buttons?.length) {
+          event.preventDefault();
+          return;
+        }
+        const first = buttons[0];
+        const last = buttons[buttons.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [deleteTarget, deletingId]);
 
   const bossGroups = useMemo(() => groupByBoss(events), [events]);
 
@@ -295,7 +328,6 @@ export default function Home() {
 
   async function remove(event: EventItem) {
     if (deletingId) return;
-    if (!confirm("이 줄을 삭제할까요?")) return;
     setDeletingId(event.id);
     try {
       const res = await fetch(`/api/events?id=${event.id}`, { method: "DELETE" });
@@ -319,6 +351,7 @@ export default function Home() {
       showToast("삭제하지 못했어요. 연결을 확인해주세요.");
     } finally {
       setDeletingId(null);
+      setDeleteTarget(null);
     }
   }
 
@@ -583,7 +616,7 @@ export default function Home() {
                       <button
                         className="icon del"
                         disabled={deletingId !== null}
-                        onClick={() => remove(e)}
+                        onClick={() => setDeleteTarget(e)}
                       >
                         {deletingId === e.id ? "삭제 중" : "삭제"}
                       </button>
@@ -752,7 +785,7 @@ export default function Home() {
                     <button
                       className="icon del"
                       disabled={deletingId !== null}
-                      onClick={() => remove(e)}
+                      onClick={() => setDeleteTarget(e)}
                     >
                       {deletingId === e.id ? "삭제 중" : "삭제"}
                     </button>
@@ -1071,11 +1104,15 @@ export default function Home() {
 
             <div className="field">
               <label>날짜</label>
-              <input
-                type="date"
-                value={draft.date}
-                onChange={(e) => setDraft({ ...draft, date: e.target.value })}
-              />
+              <div className="date-input">
+                <input
+                  type="date"
+                  aria-label="날짜"
+                  value={draft.date}
+                  onChange={(e) => setDraft({ ...draft, date: e.target.value })}
+                />
+                <CalendarDateIcon />
+              </div>
             </div>
 
             <div className="field">
@@ -1175,6 +1212,50 @@ export default function Home() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div
+          className="confirm-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !deletingId) {
+              setDeleteTarget(null);
+            }
+          }}
+        >
+          <section
+            className="confirm-dialog"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-dialog-title"
+            aria-describedby="delete-dialog-description"
+          >
+            <h2 id="delete-dialog-title">기록을 삭제할까요?</h2>
+            <p id="delete-dialog-description">
+              {labelDate(deleteTarget.date)} · {deleteTarget.place || "현장 미입력"} 기록입니다.
+              삭제 후 잠시 동안 되돌릴 수 있어요.
+            </p>
+            <div className="confirm-actions">
+              <button
+                ref={cancelDeleteRef}
+                type="button"
+                className="btn ghost"
+                disabled={deletingId !== null}
+                onClick={() => setDeleteTarget(null)}
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                className="btn confirm-delete"
+                disabled={deletingId !== null}
+                onClick={() => void remove(deleteTarget)}
+              >
+                {deletingId === deleteTarget.id ? "삭제 중..." : "삭제"}
+              </button>
+            </div>
+          </section>
         </div>
       )}
 
