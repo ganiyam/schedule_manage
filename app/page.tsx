@@ -79,7 +79,7 @@ export default function Home() {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
-  const [defaultMonthRange] = useState(() => {
+  const [defaultMonthRange, setDefaultMonthRange] = useState(() => {
     const today = todayStr();
     return monthDateRange(today.slice(0, 7)) ?? { from: today, to: today };
   });
@@ -116,6 +116,27 @@ export default function Home() {
       toastTimer.current = null;
     }, action ? 6000 : 2500);
   }, []);
+
+  const updateDefaultMonthRange = useCallback(() => {
+    const today = todayStr();
+    const nextRange = monthDateRange(today.slice(0, 7)) ?? {
+      from: today,
+      to: today,
+    };
+    if (nextRange.from === defaultMonthRange.from) return;
+
+    if (dateFrom === defaultMonthRange.from && dateTo === defaultMonthRange.to) {
+      setDateFrom(nextRange.from);
+      setDateTo(nextRange.to);
+    }
+    setPeriod((current) =>
+      current.from === defaultMonthRange.from &&
+      current.to === defaultMonthRange.to
+        ? nextRange
+        : current
+    );
+    setDefaultMonthRange(nextRange);
+  }, [dateFrom, dateTo, defaultMonthRange]);
 
   const load = useCallback(async () => {
     try {
@@ -154,6 +175,21 @@ export default function Home() {
       if (toastTimer.current) clearTimeout(toastTimer.current);
     };
   }, [load]);
+
+  useEffect(() => {
+    updateDefaultMonthRange();
+    const timer = window.setInterval(updateDefaultMonthRange, 60_000);
+    const handleVisibilityChange = () => {
+      if (!document.hidden) updateDefaultMonthRange();
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("focus", updateDefaultMonthRange);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("focus", updateDefaultMonthRange);
+    };
+  }, [updateDefaultMonthRange]);
 
   useEffect(() => {
     if (!deleteTarget) return;
